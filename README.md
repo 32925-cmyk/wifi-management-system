@@ -1,11 +1,30 @@
-<div align="center">
+# NEXWAVE — Enterprise WiFi Management System
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+*Smart WiFi. Total Control.*
 
-  <h1>Built with AI Studio</h2>
+## Overview
+NEXWAVE is a full-stack WiFi management console covering multi-site networks, routers, access points, connected clients, bandwidth shaping, real-time analytics, interactive React Flow topology, security alerts, audit logging, captive guest WiFi, printable QR vouchers, customers, subscription plans, and billing.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Architecture
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4 (dark mode default + light mode), Framer Motion, Recharts, React Flow (`@xyflow/react`), React Hook Form + Zod, Lucide React.
+- **Backend**: Express + WebSocket (`ws`) server on port `3000` (`server.ts`) broadcasting simulated live telemetry deltas and exposing hardware provider adapter endpoints (`/api/providers`, `/api/providers/:type/test`).
+- **Persistence & Auth**: Firebase Authentication (Google Sign-In) and Cloud Firestore with tenant-isolated security rules (`firestore.rules`) and schema blueprint (`firebase-blueprint.json`).
+- **Hardware Providers**: Active `DemoSimulationProvider` plus unconfigured adapters for MikroTik RouterOS REST API, TP-Link Omada Controller, and Ubiquiti UniFi Network API. Unconfigured adapters report honestly rather than simulating physical router responses.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Local Development
+```bash
+npm install
+npm run dev
+```
 
-</div>
+## Production Build
+```bash
+npm run build
+npm start
+```
+
+## Hardware Controller Secrets (Optional)
+Configure real controller credentials strictly as server-side environment variables:
+- `MIKROTIK_HOST`, `MIKROTIK_USER`, `MIKROTIK_PASSWORD`
+- `OMADA_BASE_URL`, `OMADA_CLIENT_ID`, `OMADA_CLIENT_SECRET`
+- `UNIFI_BASE_URL`, `UNIFI_API_KEY`

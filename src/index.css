@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-midnight: #0B1020;
+  --color-surface: #151D32;
+  --color-violet-accent: #795BFF;
+  --color-cyan-accent: #16C7D9;
+  --color-success: #28D7A0;
+  --color-warning: #FFB547;
+  --color-danger: #FF5570;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg-canvas: #F4F6FB;
+    --bg-surface: #FFFFFF;
+    --bg-surface-elevated: #F8FAFC;
+    --border-hairline: rgba(15, 23, 42, 0.09);
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --bg-canvas: #0B1020;
+    --bg-surface: #151D32;
+    --bg-surface-elevated: #1B2540;
+    --border-hairline: rgba(148, 163, 184, 0.12);
+    --text-primary: #F1F5F9;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+  }
+
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #795BFF;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+/* React Flow theme polish */
+.react-flow__attribution {
+  display: none !important;
+}
+
+.dark .react-flow__controls button {
+  background-color: #151D32;
+  border-color: rgba(148, 163, 184, 0.15);
+  color: #E2E8F0;
+}
+.dark .react-flow__controls button:hover {
+  background-color: #1E293B;
+}
+.dark .react-flow__minimap {
+  background-color: #0F1629;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  body, html {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  .print-surface {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}

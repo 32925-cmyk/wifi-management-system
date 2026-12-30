@@ -1,0 +1,507 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isSuperAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'saqibsb13b@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() && (request.auth.uid == workspaceId || isSuperAdmin());
+    }
+    function isWorkspaceWriter(workspaceId) {
+      return isVerified() && (request.auth.uid == workspaceId || isSuperAdmin());
+    }
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isNum(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+    function isValidRole(role) {
+      return role in ['SUPER_ADMIN', 'ADMIN', 'OPERATOR'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'activeDemoRole', 'workspaceId'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'activeDemoRole', 'workspaceId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isStr(data.email, 3, 200)
+        && isStr(data.displayName, 1, 120)
+        && isOptStr(data, 'photoUrl', 500)
+        && isValidRole(data.role)
+        && isValidRole(data.activeDemoRole)
+        && isValidId(data.workspaceId)
+        && isOptStr(data, 'createdAt', 64)
+        && isOptStr(data, 'updatedAt', 64);
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'name', 'ownerId', 'demoSeeded'])
+        && data.keys().hasOnly([
+          'id', 'name', 'ownerId', 'demoSeeded',
+          'guestPortalTitle', 'guestPortalTerms', 'guestPortalSessionMinutes', 'guestPortalEnabled',
+          'notifyCritical', 'notifyWarning', 'notifyNewDevice', 'notifyHighBandwidth', 'updatedAt'
+        ])
+        && data.id == workspaceId
+        && isStr(data.name, 1, 120)
+        && isValidId(data.ownerId)
+        && data.demoSeeded is bool
+        && isOptStr(data, 'guestPortalTitle', 120)
+        && isOptStr(data, 'guestPortalTerms', 1000)
+        && (!('guestPortalSessionMinutes' in data) || isNum(data.guestPortalSessionMinutes, 5, 10080))
+        && (!('guestPortalEnabled' in data) || data.guestPortalEnabled is bool)
+        && (!('notifyCritical' in data) || data.notifyCritical is bool)
+        && (!('notifyWarning' in data) || data.notifyWarning is bool)
+        && (!('notifyNewDevice' in data) || data.notifyNewDevice is bool)
+        && (!('notifyHighBandwidth' in data) || data.notifyHighBandwidth is bool)
+        && isOptStr(data, 'updatedAt', 64);
+    }
+
+    function isValidSite(data, siteId, workspaceId) {
+      return data.keys().hasAll(['id', 'name', 'city', 'status', 'ownerId'])
+        && data.keys().hasOnly(['id', 'name', 'city', 'address', 'timezone', 'status', 'ownerId', 'createdAt'])
+        && data.id == siteId
+        && data.ownerId == workspaceId
+        && isStr(data.name, 1, 120)
+        && isStr(data.city, 1, 100)
+        && isOptStr(data, 'address', 240)
+        && isOptStr(data, 'timezone', 60)
+        && data.status in ['online', 'degraded', 'offline']
+        && isOptStr(data, 'createdAt', 64);
+    }
+
+    function isValidNetwork(data, networkId, workspaceId) {
+      return data.keys().hasAll(['id', 'siteId', 'name', 'ssid', 'securityMode', 'band', 'enabled', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'name', 'ssid', 'securityMode', 'passphraseHint', 'band',
+          'vlanId', 'downloadLimitMbps', 'uploadLimitMbps', 'isGuest', 'enabled', 'ownerId', 'createdAt'
+        ])
+        && data.id == networkId
+        && data.ownerId == workspaceId
+        && isValidId(data.siteId)
+        && isStr(data.name, 1, 120)
+        && isStr(data.ssid, 1, 64)
+        && data.securityMode in ['WPA3-Personal', 'WPA2/WPA3-Mixed', 'WPA2-Enterprise', 'Open-Portal']
+        && isOptStr(data, 'passphraseHint', 64)
+        && data.band in ['Dual-Band', '2.4 GHz', '5 GHz', '6 GHz Tri-Band']
+        && (!('vlanId' in data) || isNum(data.vlanId, 1, 4094))
+        && (!('downloadLimitMbps' in data) || isNum(data.downloadLimitMbps, 1, 100000))
+        && (!('uploadLimitMbps' in data) || isNum(data.uploadLimitMbps, 1, 100000))
+        && (!('isGuest' in data) || data.isGuest is bool)
+        && data.enabled is bool
+        && isOptStr(data, 'createdAt', 64);
+    }
+
+    function isValidRouter(data, routerId, workspaceId) {
+      return data.keys().hasAll(['id', 'siteId', 'name', 'manufacturer', 'model', 'ipAddress', 'macAddress', 'status', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'name', 'manufacturer', 'model', 'ipAddress', 'macAddress',
+          'firmware', 'providerType', 'status', 'uptimeSeconds', 'cpuPercent', 'memoryPercent',
+          'downloadMbps', 'uploadMbps', 'ownerId', 'createdAt'
+        ])
+        && data.id == routerId
+        && data.ownerId == workspaceId
+        && isValidId(data.siteId)
+        && isStr(data.name, 1, 120)
+        && isStr(data.manufacturer, 1, 80)
+        && isStr(data.model, 1, 80)
+        && isStr(data.ipAddress, 3, 64)
+        && isStr(data.macAddress, 5, 32)
+        && isOptStr(data, 'firmware', 64)
+        && (!('providerType' in data) || data.providerType in ['demo', 'mikrotik', 'omada', 'unifi'])
+        && data.status in ['online', 'degraded', 'offline']
+        && (!('uptimeSeconds' in data) || isNum(data.uptimeSeconds, 0, 999999999))
+        && (!('cpuPercent' in data) || isNum(data.cpuPercent, 0, 100))
+        && (!('memoryPercent' in data) || isNum(data.memoryPercent, 0, 100))
+        && (!('downloadMbps' in data) || isNum(data.downloadMbps, 0, 100000))
+        && (!('uploadMbps' in data) || isNum(data.uploadMbps, 0, 100000))
+        && isOptStr(data, 'createdAt', 64);
+    }
+
+    function isValidAccessPoint(data, apId, workspaceId) {
+      return data.keys().hasAll(['id', 'siteId', 'routerId', 'name', 'status', 'ownerId'])
+        && data.keys().hasOnly(['id', 'siteId', 'routerId', 'name', 'model', 'ipAddress', 'macAddress', 'channel', 'status', 'clientsCount', 'ownerId'])
+        && data.id == apId
+        && data.ownerId == workspaceId
+        && isValidId(data.siteId)
+        && isValidId(data.routerId)
+        && isStr(data.name, 1, 120)
+        && isOptStr(data, 'model', 80)
+        && isOptStr(data, 'ipAddress', 64)
+        && isOptStr(data, 'macAddress', 32)
+        && isOptStr(data, 'channel', 40)
+        && data.status in ['online', 'degraded', 'offline']
+        && (!('clientsCount' in data) || isNum(data.clientsCount, 0, 5000));
+    }
+
+    function isValidClient(data, clientId, workspaceId) {
+      return data.keys().hasAll(['id', 'siteId', 'networkId', 'accessPointId', 'name', 'deviceType', 'macAddress', 'status', 'trustLevel', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'networkId', 'accessPointId', 'name', 'deviceType', 'vendor',
+          'macAddress', 'ipAddress', 'status', 'trustLevel', 'signalDbm', 'connectedSeconds',
+          'downloadMb', 'uploadMb', 'downloadLimitMbps', 'uploadLimitMbps', 'dailyQuotaGb',
+          'priority', 'lastActivity', 'ownerId'
+        ])
+        && data.id == clientId
+        && data.ownerId == workspaceId
+        && isValidId(data.siteId)
+        && isValidId(data.networkId)
+        && isValidId(data.accessPointId)
+        && isStr(data.name, 1, 120)
+        && data.deviceType in ['phone', 'laptop', 'tablet', 'tv', 'iot']
+        && isOptStr(data, 'vendor', 80)
+        && isStr(data.macAddress, 5, 32)
+        && isOptStr(data, 'ipAddress', 64)
+        && data.status in ['connected', 'paused', 'blocked', 'disconnected']
+        && data.trustLevel in ['trusted', 'unknown', 'flagged']
+        && (!('signalDbm' in data) || isNum(data.signalDbm, -120, 0))
+        && (!('connectedSeconds' in data) || isNum(data.connectedSeconds, 0, 999999999))
+        && (!('downloadMb' in data) || isNum(data.downloadMb, 0, 999999999))
+        && (!('uploadMb' in data) || isNum(data.uploadMb, 0, 999999999))
+        && (!('downloadLimitMbps' in data) || isNum(data.downloadLimitMbps, 0, 100000))
+        && (!('uploadLimitMbps' in data) || isNum(data.uploadLimitMbps, 0, 100000))
+        && (!('dailyQuotaGb' in data) || isNum(data.dailyQuotaGb, 0, 100000))
+        && (!('priority' in data) || data.priority in ['high', 'normal', 'low'])
+        && isOptStr(data, 'lastActivity', 64);
+    }
+
+    function isValidCustomer(data, customerId, workspaceId) {
+      return data.keys().hasAll(['id', 'siteId', 'fullName', 'email', 'status', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'networkId', 'planId', 'fullName', 'email', 'phone',
+          'address', 'status', 'monthlyUsageGb', 'registeredAt', 'ownerId'
+        ])
+        && data.id == customerId
+        && data.ownerId == workspaceId
+        && isValidId(data.siteId)
+        && isOptStr(data, 'networkId', 128)
+        && isOptStr(data, 'planId', 128)
+        && isStr(data.fullName, 1, 120)
+        && isStr(data.email, 3, 200)
+        && isOptStr(data, 'phone', 40)
+        && isOptStr(data, 'address', 240)
+        && data.status in ['active', 'suspended', 'pending']
+        && (!('monthlyUsageGb' in data) || isNum(data.monthlyUsageGb, 0, 1000000))
+        && isOptStr(data, 'registeredAt', 64);
+    }
+
+    function isValidPlan(data, planId, workspaceId) {
+      return data.keys().hasAll(['id', 'name', 'downloadMbps', 'uploadMbps', 'priceUsd', 'ownerId'])
+        && data.keys().hasOnly(['id', 'name', 'targetAudience', 'downloadMbps', 'uploadMbps', 'monthlyQuotaGb', 'durationDays', 'priceUsd', 'active', 'ownerId'])
+        && data.id == planId
+        && data.ownerId == workspaceId
+        && isStr(data.name, 1, 80)
+        && isOptStr(data, 'targetAudience', 120)
+        && isNum(data.downloadMbps, 1, 100000)
+        && isNum(data.uploadMbps, 1, 100000)
+        && (!('monthlyQuotaGb' in data) || isNum(data.monthlyQuotaGb, 0, 1000000))
+        && (!('durationDays' in data) || isNum(data.durationDays, 1, 3650))
+        && isNum(data.priceUsd, 0, 100000)
+        && (!('active' in data) || data.active is bool);
+    }
+
+    function isValidSubscription(data, subId, workspaceId) {
+      return data.keys().hasAll(['id', 'customerId', 'planId', 'status', 'expiresAt', 'ownerId'])
+        && data.keys().hasOnly(['id', 'customerId', 'planId', 'status', 'startedAt', 'expiresAt', 'autoRenew', 'ownerId'])
+        && data.id == subId
+        && data.ownerId == workspaceId
+        && isValidId(data.customerId)
+        && isValidId(data.planId)
+        && data.status in ['active', 'expiring', 'suspended', 'expired']
+        && isOptStr(data, 'startedAt', 64)
+        && isStr(data.expiresAt, 4, 64)
+        && (!('autoRenew' in data) || data.autoRenew is bool);
+    }
+
+    function isValidVoucher(data, voucherId, workspaceId) {
+      return data.keys().hasAll(['id', 'code', 'durationHours', 'dataLimitGb', 'status', 'expiresAt', 'ownerId'])
+        && data.keys().hasOnly([
+          'id', 'siteId', 'networkId', 'code', 'label', 'durationHours',
+          'dataLimitGb', 'usedGb', 'speedLimitMbps', 'status', 'expiresAt', 'createdAt', 'ownerId'
+        ])
+        && data.id == voucherId
+        && data.ownerId == workspaceId
+        && isOptStr(data, 'siteId', 128)
+        && isOptStr(data, 'networkId', 128)
+        && isStr(data.code, 4, 32)
+        && isOptStr(data, 'label', 120)
+        && isNum(data.durationHours, 1, 8760)
+        && isNum(data.dataLimitGb, 0.1, 100000)
+        && (!('usedGb' in data) || isNum(data.usedGb, 0, 100000))
+        && (!('speedLimitMbps' in data) || isNum(data.speedLimitMbps, 1, 100000))
+        && data.status in ['active', 'unused', 'suspended', 'expired']
+        && isStr(data.expiresAt, 4, 64)
+        && isOptStr(data, 'createdAt', 64);
+    }
+
+    function isValidPayment(data, paymentId, workspaceId) {
+      return data.keys().hasAll(['id', 'customerId', 'invoiceNumber', 'amountUsd', 'status', 'issuedAt', 'ownerId'])
+        && data.keys().hasOnly(['id', 'customerId', 'invoiceNumber', 'planName', 'amountUsd', 'status', 'method', 'issuedAt', 'paidAt', 'ownerId'])
+        && data.id == paymentId
+        && data.ownerId == workspaceId
+        && isValidId(data.customerId)
+        && isStr(data.invoiceNumber, 3, 40)
+        && isOptStr(data, 'planName', 80)
+        && isNum(data.amountUsd, 0, 1000000)
+        && data.status in ['paid', 'pending', 'overdue']
+        && isOptStr(data, 'method', 40)
+        && isStr(data.issuedAt, 4, 64)
+        && isOptStr(data, 'paidAt', 64);
+    }
+
+    function isValidAlert(data, alertId, workspaceId) {
+      return data.keys().hasAll(['id', 'severity', 'title', 'acknowledged', 'createdAt', 'ownerId'])
+        && data.keys().hasOnly(['id', 'siteId', 'severity', 'category', 'title', 'message', 'source', 'acknowledged', 'createdAt', 'ownerId'])
+        && data.id == alertId
+        && data.ownerId == workspaceId
+        && isOptStr(data, 'siteId', 128)
+        && data.severity in ['critical', 'warning', 'info']
+        && isOptStr(data, 'category', 60)
+        && isStr(data.title, 1, 160)
+        && isOptStr(data, 'message', 500)
+        && isOptStr(data, 'source', 120)
+        && data.acknowledged is bool
+        && isStr(data.createdAt, 4, 64);
+    }
+
+    function isValidNotification(data, notifId, workspaceId) {
+      return data.keys().hasAll(['id', 'severity', 'title', 'read', 'createdAt', 'ownerId'])
+        && data.keys().hasOnly(['id', 'severity', 'title', 'body', 'read', 'createdAt', 'ownerId'])
+        && data.id == notifId
+        && data.ownerId == workspaceId
+        && data.severity in ['critical', 'warning', 'info']
+        && isStr(data.title, 1, 160)
+        && isOptStr(data, 'body', 400)
+        && data.read is bool
+        && isStr(data.createdAt, 4, 64);
+    }
+
+    function isValidAuditLog(data, logId, workspaceId) {
+      return data.keys().hasAll(['id', 'actorEmail', 'actorRole', 'action', 'entityType', 'createdAt', 'ownerId'])
+        && data.keys().hasOnly(['id', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityName', 'details', 'createdAt', 'ownerId'])
+        && data.id == logId
+        && data.ownerId == workspaceId
+        && isStr(data.actorEmail, 3, 200)
+        && isValidRole(data.actorRole)
+        && isStr(data.action, 1, 80)
+        && isStr(data.entityType, 1, 60)
+        && isOptStr(data, 'entityName', 160)
+        && isOptStr(data, 'details', 400)
+        && isStr(data.createdAt, 4, 64);
+    }
+
+    function isValidIntegration(data, intId, workspaceId) {
+      return data.keys().hasAll(['id', 'providerType', 'displayName', 'status', 'ownerId'])
+        && data.keys().hasOnly(['id', 'providerType', 'displayName', 'status', 'endpointHost', 'lastCheckedAt', 'notes', 'ownerId'])
+        && data.id == intId
+        && data.ownerId == workspaceId
+        && data.providerType in ['demo', 'mikrotik', 'omada', 'unifi']
+        && isStr(data.displayName, 1, 80)
+        && data.status in ['active', 'not_configured', 'error']
+        && isOptStr(data, 'endpointHost', 160)
+        && isOptStr(data, 'lastCheckedAt', 64)
+        && isOptStr(data, 'notes', 300);
+    }
+
+    function isValidTelemetry(data, recordId, workspaceId) {
+      return data.keys().hasAll(['id', 'date', 'downloadGb', 'uploadGb', 'avgClients', 'uptimePercent', 'ownerId'])
+        && data.keys().hasOnly(['id', 'date', 'siteId', 'downloadGb', 'uploadGb', 'avgClients', 'uptimePercent', 'outages', 'ownerId'])
+        && data.id == recordId
+        && data.ownerId == workspaceId
+        && isStr(data.date, 4, 20)
+        && isOptStr(data, 'siteId', 128)
+        && isNum(data.downloadGb, 0, 1000000)
+        && isNum(data.uploadGb, 0, 1000000)
+        && isNum(data.avgClients, 0, 100000)
+        && isNum(data.uptimePercent, 0, 100)
+        && (!('outages' in data) || isNum(data.outages, 0, 1000));
+    }
+
+    // --- Collection Rules ---
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isSuperAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().workspaceId == userId
+        && (incoming().role == 'OPERATOR' || (incoming().role == 'SUPER_ADMIN' && request.auth.token.email == 'saqibsb13b@gmail.com'));
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming(), userId) && (
+        (isOwner(userId)
+          && incoming().role == existing().role
+          && incoming().uid == existing().uid
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'activeDemoRole', 'updatedAt']))
+        || isSuperAdmin()
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(workspaceId) && isWorkspaceWriter(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == workspaceId;
+      allow update: if isValidId(workspaceId) && isWorkspaceWriter(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id;
+      allow delete: if isSuperAdmin();
+
+      match /sites/{siteId} {
+        allow get: if isValidId(siteId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(siteId) && isWorkspaceWriter(workspaceId) && isValidSite(incoming(), siteId, workspaceId);
+        allow update: if isValidId(siteId) && isWorkspaceWriter(workspaceId) && isValidSite(incoming(), siteId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(siteId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /networks/{networkId} {
+        allow get: if isValidId(networkId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(networkId) && isWorkspaceWriter(workspaceId) && isValidNetwork(incoming(), networkId, workspaceId);
+        allow update: if isValidId(networkId) && isWorkspaceWriter(workspaceId) && isValidNetwork(incoming(), networkId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(networkId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /routers/{routerId} {
+        allow get: if isValidId(routerId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(routerId) && isWorkspaceWriter(workspaceId) && isValidRouter(incoming(), routerId, workspaceId);
+        allow update: if isValidId(routerId) && isWorkspaceWriter(workspaceId) && isValidRouter(incoming(), routerId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(routerId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /accessPoints/{apId} {
+        allow get: if isValidId(apId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(apId) && isWorkspaceWriter(workspaceId) && isValidAccessPoint(incoming(), apId, workspaceId);
+        allow update: if isValidId(apId) && isWorkspaceWriter(workspaceId) && isValidAccessPoint(incoming(), apId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(apId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /clients/{clientId} {
+        allow get: if isValidId(clientId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(clientId) && isWorkspaceWriter(workspaceId) && isValidClient(incoming(), clientId, workspaceId);
+        allow update: if isValidId(clientId) && isWorkspaceWriter(workspaceId) && isValidClient(incoming(), clientId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(clientId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(customerId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(customerId) && isWorkspaceWriter(workspaceId) && isValidCustomer(incoming(), customerId, workspaceId);
+        allow update: if isValidId(customerId) && isWorkspaceWriter(workspaceId) && isValidCustomer(incoming(), customerId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(customerId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /plans/{planId} {
+        allow get: if isValidId(planId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(planId) && isWorkspaceWriter(workspaceId) && isValidPlan(incoming(), planId, workspaceId);
+        allow update: if isValidId(planId) && isWorkspaceWriter(workspaceId) && isValidPlan(incoming(), planId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(planId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /subscriptions/{subId} {
+        allow get: if isValidId(subId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(subId) && isWorkspaceWriter(workspaceId) && isValidSubscription(incoming(), subId, workspaceId);
+        allow update: if isValidId(subId) && isWorkspaceWriter(workspaceId) && isValidSubscription(incoming(), subId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(subId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /vouchers/{voucherId} {
+        allow get: if isValidId(voucherId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(voucherId) && isWorkspaceWriter(workspaceId) && isValidVoucher(incoming(), voucherId, workspaceId);
+        allow update: if isValidId(voucherId) && isWorkspaceWriter(workspaceId) && isValidVoucher(incoming(), voucherId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(voucherId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(paymentId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(paymentId) && isWorkspaceWriter(workspaceId) && isValidPayment(incoming(), paymentId, workspaceId);
+        allow update: if isValidId(paymentId) && isWorkspaceWriter(workspaceId) && isValidPayment(incoming(), paymentId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(paymentId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /alerts/{alertId} {
+        allow get: if isValidId(alertId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(alertId) && isWorkspaceWriter(workspaceId) && isValidAlert(incoming(), alertId, workspaceId);
+        allow update: if isValidId(alertId) && isWorkspaceWriter(workspaceId) && isValidAlert(incoming(), alertId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(alertId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(notifId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(notifId) && isWorkspaceWriter(workspaceId) && isValidNotification(incoming(), notifId, workspaceId);
+        allow update: if isValidId(notifId) && isWorkspaceWriter(workspaceId) && isValidNotification(incoming(), notifId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(notifId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(logId) && isWorkspaceWriter(workspaceId) && isValidAuditLog(incoming(), logId, workspaceId);
+        allow update, delete: if false; // Immutable append-only audit trail
+      }
+
+      match /integrations/{intId} {
+        allow get: if isValidId(intId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(intId) && isWorkspaceWriter(workspaceId) && isValidIntegration(incoming(), intId, workspaceId);
+        allow update: if isValidId(intId) && isWorkspaceWriter(workspaceId) && isValidIntegration(incoming(), intId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(intId) && isWorkspaceWriter(workspaceId);
+      }
+
+      match /telemetryHistory/{recordId} {
+        allow get: if isValidId(recordId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isValidId(recordId) && isWorkspaceWriter(workspaceId) && isValidTelemetry(incoming(), recordId, workspaceId);
+        allow update: if isValidId(recordId) && isWorkspaceWriter(workspaceId) && isValidTelemetry(incoming(), recordId, workspaceId) && incoming().ownerId == existing().ownerId;
+        allow delete: if isValidId(recordId) && isWorkspaceWriter(workspaceId);
+      }
+    }
+  }
+}

@@ -1,0 +1,348 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated NEXWAVE administrator or operator profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "OPERATOR"] },
+        "activeDemoRole": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "OPERATOR"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "displayName", "role", "activeDemoRole", "workspaceId"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Tenant-isolated organization container holding all WiFi sites, hardware, customers, and logs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "demoSeeded": { "type": "boolean" },
+        "guestPortalTitle": { "type": "string", "maxLength": 120 },
+        "guestPortalTerms": { "type": "string", "maxLength": 1000 },
+        "guestPortalSessionMinutes": { "type": "number" },
+        "guestPortalEnabled": { "type": "boolean" },
+        "notifyCritical": { "type": "boolean" },
+        "notifyWarning": { "type": "boolean" },
+        "notifyNewDevice": { "type": "boolean" },
+        "notifyHighBandwidth": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "ownerId", "demoSeeded"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Physical location or campus hosting routers and access points.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 240 },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["online", "degraded", "offline"] },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "city", "status", "ownerId"]
+    },
+    "Network": {
+      "title": "Network",
+      "description": "Configured WiFi SSID with security mode, band, VLAN, and bandwidth limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ssid": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "securityMode": { "type": "string", "enum": ["WPA3-Personal", "WPA2/WPA3-Mixed", "WPA2-Enterprise", "Open-Portal"] },
+        "passphraseHint": { "type": "string", "maxLength": 64 },
+        "band": { "type": "string", "enum": ["Dual-Band", "2.4 GHz", "5 GHz", "6 GHz Tri-Band"] },
+        "vlanId": { "type": "number" },
+        "downloadLimitMbps": { "type": "number" },
+        "uploadLimitMbps": { "type": "number" },
+        "isGuest": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "siteId", "name", "ssid", "securityMode", "band", "enabled", "ownerId"]
+    },
+    "Router": {
+      "title": "Router",
+      "description": "Managed gateway or core router device.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "manufacturer": { "type": "string", "maxLength": 80 },
+        "model": { "type": "string", "maxLength": 80 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "macAddress": { "type": "string", "maxLength": 32 },
+        "firmware": { "type": "string", "maxLength": 64 },
+        "providerType": { "type": "string", "enum": ["demo", "mikrotik", "omada", "unifi"] },
+        "status": { "type": "string", "enum": ["online", "degraded", "offline"] },
+        "uptimeSeconds": { "type": "number" },
+        "cpuPercent": { "type": "number" },
+        "memoryPercent": { "type": "number" },
+        "downloadMbps": { "type": "number" },
+        "uploadMbps": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "siteId", "name", "manufacturer", "model", "ipAddress", "macAddress", "status", "ownerId"]
+    },
+    "AccessPoint": {
+      "title": "AccessPoint",
+      "description": "Wireless access point connected to a router and site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "routerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "model": { "type": "string", "maxLength": 80 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "macAddress": { "type": "string", "maxLength": 32 },
+        "channel": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["online", "degraded", "offline"] },
+        "clientsCount": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "siteId", "routerId", "name", "status", "ownerId"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Connected end-user device on the WiFi network.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "networkId": { "type": "string", "maxLength": 128 },
+        "accessPointId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deviceType": { "type": "string", "enum": ["phone", "laptop", "tablet", "tv", "iot"] },
+        "vendor": { "type": "string", "maxLength": 80 },
+        "macAddress": { "type": "string", "maxLength": 32 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["connected", "paused", "blocked", "disconnected"] },
+        "trustLevel": { "type": "string", "enum": ["trusted", "unknown", "flagged"] },
+        "signalDbm": { "type": "number" },
+        "connectedSeconds": { "type": "number" },
+        "downloadMb": { "type": "number" },
+        "uploadMb": { "type": "number" },
+        "downloadLimitMbps": { "type": "number" },
+        "uploadLimitMbps": { "type": "number" },
+        "dailyQuotaGb": { "type": "number" },
+        "priority": { "type": "string", "enum": ["high", "normal", "low"] },
+        "lastActivity": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "siteId", "networkId", "accessPointId", "name", "deviceType", "macAddress", "status", "trustLevel", "ownerId"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Subscriber or tenant assigned to a WiFi network and plan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "networkId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["active", "suspended", "pending"] },
+        "monthlyUsageGb": { "type": "number" },
+        "registeredAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "siteId", "fullName", "email", "status", "ownerId"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Subscription tier with configured speed limits, quotas, and pricing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetAudience": { "type": "string", "maxLength": 120 },
+        "downloadMbps": { "type": "number" },
+        "uploadMbps": { "type": "number" },
+        "monthlyQuotaGb": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "priceUsd": { "type": "number" },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "downloadMbps", "uploadMbps", "priceUsd", "ownerId"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Customer subscription lifecycle record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "planId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "expiring", "suspended", "expired"] },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "autoRenew": { "type": "boolean" },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "customerId", "planId", "status", "expiresAt", "ownerId"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Guest WiFi access voucher with code, expiry, and data/time caps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "networkId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "label": { "type": "string", "maxLength": 120 },
+        "durationHours": { "type": "number" },
+        "dataLimitGb": { "type": "number" },
+        "usedGb": { "type": "number" },
+        "speedLimitMbps": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "unused", "suspended", "expired"] },
+        "expiresAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "code", "durationHours", "dataLimitGb", "status", "expiresAt", "ownerId"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Invoice and billing payment record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "planName": { "type": "string", "maxLength": 80 },
+        "amountUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "pending", "overdue"] },
+        "method": { "type": "string", "maxLength": 40 },
+        "issuedAt": { "type": "string", "maxLength": 64 },
+        "paidAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "customerId", "invoiceNumber", "amountUsd", "status", "issuedAt", "ownerId"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Security or operational alert with severity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "severity": { "type": "string", "enum": ["critical", "warning", "info"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "maxLength": 120 },
+        "acknowledged": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "severity", "title", "acknowledged", "createdAt", "ownerId"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification entry for operators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "severity": { "type": "string", "enum": ["critical", "warning", "info"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "severity", "title", "read", "createdAt", "ownerId"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable record of administrator and operator actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "OPERATOR"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityName": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "actorEmail", "actorRole", "action", "entityType", "createdAt", "ownerId"]
+    },
+    "Integration": {
+      "title": "Integration",
+      "description": "Hardware controller provider metadata (no plaintext secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "providerType": { "type": "string", "enum": ["demo", "mikrotik", "omada", "unifi"] },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "not_configured", "error"] },
+        "endpointHost": { "type": "string", "maxLength": 160 },
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "providerType", "displayName", "status", "ownerId"]
+    },
+    "TelemetryRecord": {
+      "title": "TelemetryRecord",
+      "description": "Historical daily bandwidth and uptime summary record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
+        "siteId": { "type": "string", "maxLength": 128 },
+        "downloadGb": { "type": "number" },
+        "uploadGb": { "type": "number" },
+        "avgClients": { "type": "number" },
+        "uptimePercent": { "type": "number" },
+        "outages": { "type": "number" },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "date", "downloadGb", "uploadGb", "avgClients", "uptimePercent", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "User profiles isolated to owner or super admin." },
+    "/workspaces/{workspaceId}": { "schema": { "$ref": "#/entities/Workspace" }, "description": "Workspace settings and seeding sentinel." },
+    "/workspaces/{workspaceId}/sites/{siteId}": { "schema": { "$ref": "#/entities/Site" }, "description": "Sites under workspace." },
+    "/workspaces/{workspaceId}/networks/{networkId}": { "schema": { "$ref": "#/entities/Network" }, "description": "WiFi SSIDs under workspace." },
+    "/workspaces/{workspaceId}/routers/{routerId}": { "schema": { "$ref": "#/entities/Router" }, "description": "Routers under workspace." },
+    "/workspaces/{workspaceId}/accessPoints/{apId}": { "schema": { "$ref": "#/entities/AccessPoint" }, "description": "Access points under workspace." },
+    "/workspaces/{workspaceId}/clients/{clientId}": { "schema": { "$ref": "#/entities/Client" }, "description": "Connected clients under workspace." },
+    "/workspaces/{workspaceId}/customers/{customerId}": { "schema": { "$ref": "#/entities/Customer" }, "description": "Customer CRM records under workspace." },
+    "/workspaces/{workspaceId}/plans/{planId}": { "schema": { "$ref": "#/entities/Plan" }, "description": "Subscription plans under workspace." },
+    "/workspaces/{workspaceId}/subscriptions/{subscriptionId}": { "schema": { "$ref": "#/entities/Subscription" }, "description": "Customer subscriptions under workspace." },
+    "/workspaces/{workspaceId}/vouchers/{voucherId}": { "schema": { "$ref": "#/entities/Voucher" }, "description": "Guest WiFi vouchers under workspace." },
+    "/workspaces/{workspaceId}/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Billing payments under workspace." },
+    "/workspaces/{workspaceId}/alerts/{alertId}": { "schema": { "$ref": "#/entities/Alert" }, "description": "Security and operational alerts." },
+    "/workspaces/{workspaceId}/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "In-app notifications." },
+    "/workspaces/{workspaceId}/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Append-only audit trail." },
+    "/workspaces/{workspaceId}/integrations/{integrationId}": { "schema": { "$ref": "#/entities/Integration" }, "description": "Hardware adapter configuration metadata." },
+    "/workspaces/{workspaceId}/telemetryHistory/{recordId}": { "schema": { "$ref": "#/entities/TelemetryRecord" }, "description": "Historical bandwidth telemetry summaries." }
+  }
+}

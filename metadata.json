@@ -1,0 +1,6 @@
+{
+  "name": "NEXWAVE",
+  "description": "Smart WiFi. Total Control. Enterprise WiFi management platform for multi-site networks, routers, access points, connected clients, bandwidth policies, vouchers, billing, security, and live topology.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
